@@ -37,6 +37,19 @@ done
 [[ "$(docker exec "$name" curl -fsS http://127.0.0.1:8080/.byway-health)" == pong ]]
 [[ "$(docker exec "$name" curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/wp-config-docker.php)" == 403 ]]
 
+for query in '' '?redirect_probe=1'; do
+    redirect="$(docker exec "$name" curl -sS --max-time 5 \
+        -H 'Host: wordpress.example.test' \
+        -H 'X-Forwarded-Proto: https' \
+        -H 'X-Forwarded-Port: 443' \
+        -o /dev/null -w '%{http_code} %header{location}' \
+        "http://127.0.0.1:8080/wp-admin$query")"
+    if [[ "$redirect" != "301 /wp-admin/$query" ]]; then
+        printf 'Unexpected /wp-admin%s redirect: %s\n' "$query" "$redirect" >&2
+        exit 1
+    fi
+done
+
 docker exec -i "$name" sh -c \
     'cat > /var/www/html/byway-real-ip-test.php' <<'PHP'
 <?php echo $_SERVER["REMOTE_ADDR"];
